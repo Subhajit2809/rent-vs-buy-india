@@ -103,7 +103,8 @@ export default function Calculator() {
     }, 0);
   }, [inputs]);
 
-  const sections = [...new Set(FIELDS.map((f) => f.section))];
+  const seen = new Set<string>();
+  const sections = FIELDS.map((f) => f.section).filter((s) => (seen.has(s) ? false : seen.add(s) && true));
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-8 items-start">
