@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx create-next-app@14 . --typescript --tailwind --app --no-src-dir --import-alias \"@/*\" --use-npm --yes 2>&1)",
+      "Bash(npx create-next-app@14 /tmp/rvb-scaffold --typescript --tailwind --app --no-src-dir --import-alias \"@/*\" --use-npm --yes 2>&1)",
+      "Bash(sudo chown -R 501:20 \"/Users/subhajitmukherjee/.npm\" 2>&1 && echo \"Fixed npm cache permissions\")",
+      "Bash(npm config set cache /tmp/npm-cache-rvb 2>&1 && echo \"Cache set\" && cd /tmp && rm -rf rvb-scaffold && npx --yes create-next-app@14 rvb-scaffold --typescript --tailwind --app --no-src-dir --eslint --import-alias \"@/*\" --use-npm 2>&1)",
+      "Bash(cp -r /tmp/rvb-scaffold/. /Users/subhajitmukherjee/rent-vs-buy-india/ && echo \"Copied\")",
+      "Bash(npm install recharts lucide-react 2>&1)",
+      "Bash(git init && git add . && git commit -m \"$\\(cat <<'EOF'\nInitial scaffold: rent-vs-buy-india Next.js 14 project\n\n- Next.js 14 with TypeScript, Tailwind CSS, App Router\n- Monte Carlo simulation engine \\(1000 runs, Gaussian noise\\)\n- 10 Indian metro cities with real market data\n- Components: Calculator, ResultsChart, BreakevenDisplay, CitySelector\n- recharts area chart with percentile bands \\(10th/50th/90th\\)\n- Breakeven year detection and buy vs rent recommendation\n\nCo-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>\nEOF\n\\)\" 2>&1)"
+    ]
+  }
+}
