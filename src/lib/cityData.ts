@@ -48,13 +48,16 @@ export function getDataByPinCode(pinCode: string): LocationMatch | undefined {
 // ── Calculator pre-fill ────────────────────────────────────────────────────────
 
 /**
- * Pre-fills calculator inputs from zone data.
- * Uses median2BHKPrice as the property price and monthlyRent2BHK as the rent.
- * The 2BHK is assumed to be ~950 sq ft, so pricePerSqFt × 950 ≈ median2BHKPrice.
+ * Maps zone data into the new CalculatorInputs shape.
+ * Uses median2BHKPrice as homePrice and monthlyRent2BHK as rent.
+ * Stochastic stddev defaults follow Indian market characteristics:
+ *   - rentGrowthStdDev: 2% (rents are sticky)
+ *   - homeAppreciationStdDev: 4% (real estate is lumpy)
+ *   - investmentReturnStdDev: 6% (Nifty50 volatility)
  */
 export function getDefaultInputsForZone(
   cityId: string,
-  zoneId: string
+  zoneId: string,
 ): Partial<CalculatorInputs> {
   const zone = getDataByZone(cityId, zoneId);
   if (!zone) return {};
@@ -64,21 +67,26 @@ export function getDefaultInputsForZone(
   return {
     cityId,
     zoneId,
+    homePrice: zone.median2BHKPrice,
     propertySizeSqFt: sizeSqFt,
-    propertyPrice: zone.median2BHKPrice,
     downPaymentPercent: zone.avgDownPaymentPercent,
-    homeLoanRate: zone.homeLoanRate,
+    loanInterestRate: zone.homeLoanRate,
     loanTenureYears: 20,
-    monthlyRent: zone.monthlyRent2BHK,
-    rentalInflationRate: zone.rentalInflationRate,
-    propertyAppreciationRate: zone.propertyAppreciationRate,
+    stampDutyPercent: zone.stampDutyRate,
+    registrationChargePercent: zone.registrationFeeRate,
+    brokeragePercent: 0.01,
     propertyTaxRate: zone.propertyTaxRate,
-    maintenanceCostRate: zone.maintenanceCostRate,
-    alternativeInvestmentReturn: 0.12,
-    investmentHorizonYears: 20,
-    stampDutyRate: zone.stampDutyRate,
-    registrationFeeRate: zone.registrationFeeRate,
-    brokerageRate: 0.01,
+    maintenanceCostPercent: zone.maintenanceCostRate,
+    monthlyRent: zone.monthlyRent2BHK,
+    rentGrowthMean: zone.rentalInflationRate,
+    rentGrowthStdDev: 0.02,
+    homeAppreciationMean: zone.propertyAppreciationRate,
+    homeAppreciationStdDev: 0.04,
+    investmentReturnMean: 0.10,
+    investmentReturnStdDev: 0.06,
+    inflationRate: 0.05,
+    numberOfSimulations: 1000,
+    simulationYears: 10,
   };
 }
 

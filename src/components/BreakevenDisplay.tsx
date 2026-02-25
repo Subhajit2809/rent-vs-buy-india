@@ -1,6 +1,6 @@
 'use client';
 
-import { TrendingUp, TrendingDown, Minus, Clock, BarChart2 } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, Clock, BarChart2, Target } from 'lucide-react';
 import type { SimulationResult } from '@/lib/types';
 
 interface BreakevenDisplayProps {
@@ -14,8 +14,21 @@ function formatINR(value: number): string {
   return `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
+function pctLabel(p: number): string {
+  return `${Math.round(p * 100)}%`;
+}
+
 export default function BreakevenDisplay({ result, horizonYears }: BreakevenDisplayProps) {
-  const { breakevenYear, finalNetWorthBuy, finalNetWorthRent, recommendation, confidenceScore } = result;
+  const {
+    breakevenYear,
+    finalNetWorthBuy,
+    finalNetWorthRent,
+    recommendation,
+    confidenceScore,
+    buyProbabilityAtYear5,
+    buyProbabilityAtYear7,
+    buyProbabilityAtYear10,
+  } = result;
 
   const RecommendationIcon =
     recommendation === 'buy' ? TrendingUp : recommendation === 'rent' ? TrendingDown : Minus;
@@ -33,16 +46,16 @@ export default function BreakevenDisplay({ result, horizonYears }: BreakevenDisp
   };
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {/* Recommendation card */}
-      <div className={`col-span-1 sm:col-span-1 rounded-xl border p-4 flex flex-col gap-2 ${recColors[recommendation]}`}>
+      <div className={`rounded-xl border p-4 flex flex-col gap-2 ${recColors[recommendation]}`}>
         <div className="flex items-center gap-2">
           <RecommendationIcon size={20} className={iconColors[recommendation]} />
           <span className="text-xs font-semibold uppercase tracking-wide">Recommendation</span>
         </div>
         <p className="text-2xl font-bold capitalize">{recommendation}</p>
         <p className="text-xs opacity-75">
-          Buying wins in {confidenceScore}% of simulated scenarios over {horizonYears} years.
+          Buying wins in {confidenceScore}% of scenarios over {horizonYears} yrs.
         </p>
       </div>
 
@@ -62,11 +75,43 @@ export default function BreakevenDisplay({ result, horizonYears }: BreakevenDisp
         </p>
       </div>
 
+      {/* Milestone probabilities */}
+      <div className="rounded-xl border border-gray-200 bg-white p-4 flex flex-col gap-2">
+        <div className="flex items-center gap-2 text-gray-500">
+          <Target size={16} />
+          <span className="text-xs font-semibold uppercase tracking-wide">P(Buy wins)</span>
+        </div>
+        <div className="flex flex-col gap-1.5 mt-1">
+          {[
+            { yr: 5, p: buyProbabilityAtYear5 },
+            { yr: 7, p: buyProbabilityAtYear7 },
+            { yr: 10, p: buyProbabilityAtYear10 },
+          ]
+            .filter(({ yr }) => yr <= horizonYears)
+            .map(({ yr, p }) => (
+              <div key={yr} className="flex items-center gap-2">
+                <span className="text-xs text-gray-500 w-12">Year {yr}</span>
+                <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-indigo-500 transition-all"
+                    style={{ width: `${Math.round(p * 100)}%` }}
+                  />
+                </div>
+                <span className="text-xs font-semibold text-gray-700 w-9 text-right">
+                  {pctLabel(p)}
+                </span>
+              </div>
+            ))}
+        </div>
+      </div>
+
       {/* Net worth comparison */}
       <div className="rounded-xl border border-gray-200 bg-white p-4 flex flex-col gap-2">
         <div className="flex items-center gap-2 text-gray-500">
           <BarChart2 size={16} />
-          <span className="text-xs font-semibold uppercase tracking-wide">Net Worth at Year {horizonYears}</span>
+          <span className="text-xs font-semibold uppercase tracking-wide">
+            Net Worth Yr {horizonYears}
+          </span>
         </div>
         <div className="flex flex-col gap-1">
           <div className="flex justify-between items-center">
@@ -75,7 +120,9 @@ export default function BreakevenDisplay({ result, horizonYears }: BreakevenDisp
           </div>
           <div className="flex justify-between items-center">
             <span className="text-xs text-violet-600 font-medium">Rent</span>
-            <span className="text-sm font-bold text-violet-700">{formatINR(finalNetWorthRent)}</span>
+            <span className="text-sm font-bold text-violet-700">
+              {formatINR(finalNetWorthRent)}
+            </span>
           </div>
           <div className="mt-1 text-xs text-gray-500">
             Δ {formatINR(Math.abs(finalNetWorthBuy - finalNetWorthRent))} in favour of{' '}

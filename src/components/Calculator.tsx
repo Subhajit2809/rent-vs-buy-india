@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { Home, DollarSign, Percent, Calendar, TrendingUp, RefreshCw } from 'lucide-react';
+import { Home, DollarSign, Percent, Calendar, TrendingUp, RefreshCw, BarChart } from 'lucide-react';
 import CitySelector from './CitySelector';
 import ResultsChart from './ResultsChart';
 import BreakevenDisplay from './BreakevenDisplay';
@@ -12,27 +12,31 @@ import type { CalculatorInputs, SimulationResult, LocationMatch } from '@/lib/ty
 const DEFAULT_INPUTS: CalculatorInputs = {
   cityId: 'bengaluru',
   zoneId: 'whitefield',
+  homePrice: 8500000,
   propertySizeSqFt: 950,
-  propertyPrice: 8500000,
   downPaymentPercent: 0.20,
-  homeLoanRate: 0.0875,
+  loanInterestRate: 0.085,
   loanTenureYears: 20,
-  monthlyRent: 32000,
-  rentalInflationRate: 0.06,
-  propertyAppreciationRate: 0.09,
+  stampDutyPercent: 0.055,
+  registrationChargePercent: 0.01,
+  brokeragePercent: 0.01,
   propertyTaxRate: 0.005,
-  maintenanceCostRate: 0.01,
-  alternativeInvestmentReturn: 0.12,
-  investmentHorizonYears: 20,
-  stampDutyRate: 0.055,
-  registrationFeeRate: 0.01,
-  brokerageRate: 0.01,
+  maintenanceCostPercent: 0.01,
+  monthlyRent: 32000,
+  rentGrowthMean: 0.05,
+  rentGrowthStdDev: 0.02,
+  homeAppreciationMean: 0.06,
+  homeAppreciationStdDev: 0.04,
+  investmentReturnMean: 0.10,
+  investmentReturnStdDev: 0.06,
+  inflationRate: 0.05,
+  numberOfSimulations: 1000,
+  simulationYears: 10,
 };
 
 interface FieldConfig {
   key: keyof CalculatorInputs;
   label: string;
-  type: 'number';
   icon: React.ReactNode;
   step: number;
   min: number;
@@ -41,21 +45,33 @@ interface FieldConfig {
 }
 
 const FIELDS: FieldConfig[] = [
-  { key: 'propertyPrice', label: 'Property Price (₹)', type: 'number', icon: <Home size={14} />, step: 100000, min: 0, format: 'inr', section: 'Property' },
-  { key: 'propertySizeSqFt', label: 'Size (sq ft)', type: 'number', icon: <Home size={14} />, step: 50, min: 100, format: 'sqft', section: 'Property' },
-  { key: 'downPaymentPercent', label: 'Down Payment (%)', type: 'number', icon: <Percent size={14} />, step: 0.01, min: 0.05, format: 'percent', section: 'Loan' },
-  { key: 'homeLoanRate', label: 'Home Loan Rate (%)', type: 'number', icon: <Percent size={14} />, step: 0.005, min: 0.01, format: 'percent', section: 'Loan' },
-  { key: 'loanTenureYears', label: 'Loan Tenure (yrs)', type: 'number', icon: <Calendar size={14} />, step: 1, min: 1, format: 'years', section: 'Loan' },
-  { key: 'stampDutyRate', label: 'Stamp Duty (%)', type: 'number', icon: <Percent size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Transaction Costs' },
-  { key: 'registrationFeeRate', label: 'Registration Fee (%)', type: 'number', icon: <Percent size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Transaction Costs' },
-  { key: 'brokerageRate', label: 'Brokerage (%)', type: 'number', icon: <Percent size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Transaction Costs' },
-  { key: 'monthlyRent', label: 'Monthly Rent (₹)', type: 'number', icon: <DollarSign size={14} />, step: 1000, min: 0, format: 'inr', section: 'Rent' },
-  { key: 'rentalInflationRate', label: 'Rent Inflation (%/yr)', type: 'number', icon: <Percent size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Rent' },
-  { key: 'propertyAppreciationRate', label: 'Property Appreciation (%/yr)', type: 'number', icon: <TrendingUp size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Returns' },
-  { key: 'alternativeInvestmentReturn', label: 'Market Return (%/yr)', type: 'number', icon: <TrendingUp size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Returns' },
-  { key: 'propertyTaxRate', label: 'Property Tax (%/yr)', type: 'number', icon: <Percent size={14} />, step: 0.001, min: 0, format: 'percent', section: 'Ongoing Costs' },
-  { key: 'maintenanceCostRate', label: 'Maintenance (%/yr)', type: 'number', icon: <Percent size={14} />, step: 0.001, min: 0, format: 'percent', section: 'Ongoing Costs' },
-  { key: 'investmentHorizonYears', label: 'Investment Horizon (yrs)', type: 'number', icon: <Calendar size={14} />, step: 1, min: 1, format: 'years', section: 'Horizon' },
+  // Property
+  { key: 'homePrice', label: 'Home Price (₹)', icon: <Home size={14} />, step: 100000, min: 0, format: 'inr', section: 'Property' },
+  { key: 'propertySizeSqFt', label: 'Size (sq ft)', icon: <Home size={14} />, step: 50, min: 100, format: 'sqft', section: 'Property' },
+  // Loan
+  { key: 'downPaymentPercent', label: 'Down Payment (%)', icon: <Percent size={14} />, step: 0.01, min: 0.05, format: 'percent', section: 'Loan' },
+  { key: 'loanInterestRate', label: 'Loan Interest Rate (%)', icon: <Percent size={14} />, step: 0.005, min: 0.01, format: 'percent', section: 'Loan' },
+  { key: 'loanTenureYears', label: 'Loan Tenure (yrs)', icon: <Calendar size={14} />, step: 1, min: 1, format: 'years', section: 'Loan' },
+  // Transaction costs
+  { key: 'stampDutyPercent', label: 'Stamp Duty (%)', icon: <Percent size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Transaction Costs' },
+  { key: 'registrationChargePercent', label: 'Registration (%)', icon: <Percent size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Transaction Costs' },
+  { key: 'brokeragePercent', label: 'Brokerage (%)', icon: <Percent size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Transaction Costs' },
+  // Rent
+  { key: 'monthlyRent', label: 'Monthly Rent (₹)', icon: <DollarSign size={14} />, step: 1000, min: 0, format: 'inr', section: 'Rent' },
+  { key: 'rentGrowthMean', label: 'Rent Growth Mean (%/yr)', icon: <TrendingUp size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Rent' },
+  { key: 'rentGrowthStdDev', label: 'Rent Growth σ (%)', icon: <BarChart size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Rent' },
+  // Returns
+  { key: 'homeAppreciationMean', label: 'Home Appreciation Mean (%/yr)', icon: <TrendingUp size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Returns' },
+  { key: 'homeAppreciationStdDev', label: 'Home Appreciation σ (%)', icon: <BarChart size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Returns' },
+  { key: 'investmentReturnMean', label: 'Market Return Mean (%/yr)', icon: <TrendingUp size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Returns' },
+  { key: 'investmentReturnStdDev', label: 'Market Return σ (%)', icon: <BarChart size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Returns' },
+  // Ongoing costs
+  { key: 'propertyTaxRate', label: 'Property Tax (%/yr)', icon: <Percent size={14} />, step: 0.001, min: 0, format: 'percent', section: 'Ongoing Costs' },
+  { key: 'maintenanceCostPercent', label: 'Maintenance (%/yr)', icon: <Percent size={14} />, step: 0.001, min: 0, format: 'percent', section: 'Ongoing Costs' },
+  { key: 'inflationRate', label: 'Inflation (%/yr)', icon: <Percent size={14} />, step: 0.005, min: 0, format: 'percent', section: 'Ongoing Costs' },
+  // Simulation
+  { key: 'simulationYears', label: 'Simulation Horizon (yrs)', icon: <Calendar size={14} />, step: 1, min: 1, format: 'years', section: 'Simulation' },
+  { key: 'numberOfSimulations', label: 'Simulation Runs', icon: <BarChart size={14} />, step: 100, min: 100, format: 'plain', section: 'Simulation' },
 ];
 
 function displayValue(value: number, format: FieldConfig['format']): string {
@@ -87,7 +103,7 @@ export default function Calculator() {
       setInputs((prev) => ({ ...prev, [key]: value }));
       setResult(null);
     },
-    []
+    [],
   );
 
   const handleSimulate = useCallback(() => {
@@ -102,7 +118,7 @@ export default function Calculator() {
 
   const seen = new Set<string>();
   const sections = FIELDS.map((f) => f.section).filter(
-    (s) => (seen.has(s) ? false : seen.add(s) && true)
+    (s) => (seen.has(s) ? false : seen.add(s) && true),
   );
 
   return (
@@ -174,7 +190,7 @@ export default function Calculator() {
       <main className="flex flex-col gap-6">
         {result ? (
           <>
-            <BreakevenDisplay result={result} horizonYears={inputs.investmentHorizonYears} />
+            <BreakevenDisplay result={result} horizonYears={inputs.simulationYears} />
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
               <h2 className="text-sm font-semibold text-gray-700 mb-4">Net Worth Trajectory</h2>
               <ResultsChart result={result} />

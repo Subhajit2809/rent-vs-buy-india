@@ -50,22 +50,21 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
 }
 
 export default function ResultsChart({ result }: ResultsChartProps) {
-  const { percentileLow, percentileMid, percentileHigh } = result;
+  const { yearlyPercentiles } = result;
 
-  // Merge into a flat dataset for recharts
-  const data = percentileMid.map((mid, i) => ({
-    year: mid.year,
-    buyMid: mid.netWorthBuy,
-    rentMid: mid.netWorthRent,
-    buyLow: percentileLow[i].netWorthBuy,
-    buyHigh: percentileHigh[i].netWorthBuy,
-    rentLow: percentileLow[i].netWorthRent,
-    rentHigh: percentileHigh[i].netWorthRent,
+  const data = yearlyPercentiles.map((yp) => ({
+    year: yp.year,
+    buyMid: yp.buyP50,
+    rentMid: yp.rentP50,
+    buyLow: yp.buyP10,
+    buyHigh: yp.buyP90,
+    rentLow: yp.rentP10,
+    rentHigh: yp.rentP90,
   }));
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-4 text-xs text-gray-500">
+      <div className="flex items-center gap-4 text-xs text-gray-500 flex-wrap">
         <div className="flex items-center gap-1">
           <div className="w-3 h-3 rounded-full bg-indigo-500" />
           <span>Buy (median)</span>
@@ -172,7 +171,8 @@ export default function ResultsChart({ result }: ResultsChartProps) {
         </AreaChart>
       </ResponsiveContainer>
       <p className="text-xs text-gray-400 text-center">
-        Net worth over time — shaded bands show 10th–90th percentile range from {1000} Monte Carlo simulations
+        Net worth over time — shaded bands show 10th–90th percentile range from{' '}
+        {result.rawSimulations.length.toLocaleString()} Monte Carlo simulations
       </p>
     </div>
   );

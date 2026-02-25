@@ -1,16 +1,76 @@
-import type { CalculatorInputs, SimulationResult, YearlySnapshot } from './types';
+import type { CalculatorInputs, SimulationResult, YearlySnapshot, YearlyPercentiles } from './types';
 
-const SIMULATION_RUNS = 1000;
+// ────────────────────────────────────────────────────────────────────────────────
+// Seeded PRNG (xoshiro128** — fast, high-quality 32-bit generator)
+// ────────────────────────────────────────────────────────────────────────────────
 
-/** Box-Muller transform to sample from N(mean, std) */
-function gaussianRandom(mean: number, std: number): number {
-  const u1 = Math.random();
-  const u2 = Math.random();
-  const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-  return mean + z * std;
+function createSeededRng(seed: number): () => number {
+  // Splitmix32 to expand a single seed into four 32-bit state words
+  function splitmix32(s: number): number {
+    s |= 0;
+    s = (s + 0x9e3779b9) | 0;
+    let t = s ^ (s >>> 16);
+    t = Math.imul(t, 0x21f0aaad);
+    t = t ^ (t >>> 15);
+    t = Math.imul(t, 0x735a2d97);
+    t = t ^ (t >>> 15);
+    return t >>> 0;
+  }
+
+  let s0 = splitmix32(seed);
+  let s1 = splitmix32(s0);
+  let s2 = splitmix32(s1);
+  let s3 = splitmix32(s2);
+
+  // xoshiro128** core
+  return function next(): number {
+    const result = Math.imul(s1 * 5, 7) >>> 0;
+    const t = (s1 << 9) >>> 0;
+
+    s2 ^= s0;
+    s3 ^= s1;
+    s1 ^= s2;
+    s0 ^= s3;
+    s2 ^= t;
+    s3 = ((s3 << 11) | (s3 >>> 21)) >>> 0;
+
+    // Return float in [0, 1)
+    return (result >>> 0) / 4294967296;
+  };
 }
 
-/** Compute monthly EMI for a home loan */
+// ────────────────────────────────────────────────────────────────────────────────
+// Box-Muller with seeded RNG
+// ────────────────────────────────────────────────────────────────────────────────
+
+function createGaussianSampler(rng: () => number): (mean: number, stdDev: number) => number {
+  let hasSpare = false;
+  let spare = 0;
+
+  return function gaussian(mean: number, stdDev: number): number {
+    if (hasSpare) {
+      hasSpare = false;
+      return mean + stdDev * spare;
+    }
+
+    let u: number, v: number, s: number;
+    do {
+      u = rng() * 2 - 1;
+      v = rng() * 2 - 1;
+      s = u * u + v * v;
+    } while (s >= 1 || s === 0);
+
+    const mul = Math.sqrt(-2.0 * Math.log(s) / s);
+    spare = v * mul;
+    hasSpare = true;
+    return mean + stdDev * u * mul;
+  };
+}
+
+// ────────────────────────────────────────────────────────────────────────────────
+// EMI computation
+// ────────────────────────────────────────────────────────────────────────────────
+
 function computeEMI(principal: number, annualRate: number, tenureYears: number): number {
   const r = annualRate / 12;
   const n = tenureYears * 12;
@@ -18,93 +78,106 @@ function computeEMI(principal: number, annualRate: number, tenureYears: number):
   return (principal * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
 }
 
-/**
- * Simulate a single run. Returns year-by-year snapshots.
- * We perturb appreciation, inflation, and investment return with Gaussian noise.
- */
-function simulateRun(inputs: CalculatorInputs): YearlySnapshot[] {
+// ────────────────────────────────────────────────────────────────────────────────
+// Single simulation run
+// ────────────────────────────────────────────────────────────────────────────────
+
+function simulateRun(
+  inputs: CalculatorInputs,
+  gaussian: (mean: number, stdDev: number) => number,
+): YearlySnapshot[] {
   const {
-    propertyPrice,
+    homePrice,
     downPaymentPercent,
-    homeLoanRate,
+    loanInterestRate,
     loanTenureYears,
     monthlyRent,
-    rentalInflationRate,
-    propertyAppreciationRate,
+    stampDutyPercent,
+    registrationChargePercent,
+    brokeragePercent,
     propertyTaxRate,
-    maintenanceCostRate,
-    alternativeInvestmentReturn,
-    investmentHorizonYears,
-    stampDutyRate,
-    registrationFeeRate,
-    brokerageRate,
+    maintenanceCostPercent,
+    rentGrowthMean,
+    rentGrowthStdDev,
+    homeAppreciationMean,
+    homeAppreciationStdDev,
+    investmentReturnMean,
+    investmentReturnStdDev,
+    simulationYears,
   } = inputs;
 
-  // Stochastic perturbations (σ ~25% of the mean parameter)
-  const annualAppreciation = gaussianRandom(propertyAppreciationRate, propertyAppreciationRate * 0.25);
-  const annualRentalInflation = gaussianRandom(rentalInflationRate, rentalInflationRate * 0.25);
-  const annualInvestmentReturn = gaussianRandom(alternativeInvestmentReturn, alternativeInvestmentReturn * 0.25);
+  // ── Upfront calculations ──────────────────────────────────────────────────
+  const downPayment = homePrice * downPaymentPercent;
+  const loanAmount = homePrice - downPayment;
+  const emi = computeEMI(loanAmount, loanInterestRate, loanTenureYears);
+  const upfrontBuyCosts = homePrice * (stampDutyPercent + registrationChargePercent + brokeragePercent);
 
-  const downPayment = propertyPrice * downPaymentPercent;
-  const loanAmount = propertyPrice - downPayment;
-  const emi = computeEMI(loanAmount, homeLoanRate, loanTenureYears);
-
-  // One-time buying costs paid upfront
-  const oneTimeCosts = propertyPrice * (stampDutyRate + registrationFeeRate + brokerageRate);
-
-  // --- BUY scenario state ---
+  // ── BUY state ─────────────────────────────────────────────────────────────
   let outstandingLoan = loanAmount;
-  let cumulativeBuyCost = downPayment + oneTimeCosts;
-  let currentPropertyValue = propertyPrice;
+  let cumulativeBuyCost = downPayment + upfrontBuyCosts;
+  let currentHomeValue = homePrice;
+  const monthlyLoanRate = loanInterestRate / 12;
 
-  // --- RENT scenario state ---
-  let currentMonthlyRent = monthlyRent;
+  // ── RENT state ────────────────────────────────────────────────────────────
+  // Renter starts with the capital they saved by not buying
+  let portfolioValue = downPayment + upfrontBuyCosts;
   let cumulativeRentCost = 0;
-  // The renter invests the down payment + one-time costs they saved
-  let portfolioValue = downPayment + oneTimeCosts;
+  let currentMonthlyRent = monthlyRent;
 
   const snapshots: YearlySnapshot[] = [];
 
-  const monthlyInvestmentReturn = annualInvestmentReturn / 12;
-  const r = homeLoanRate / 12;
+  for (let year = 1; year <= simulationYears; year++) {
+    // ── Draw this year's stochastic rates ─────────────────────────────────
+    const yearAppreciation = gaussian(homeAppreciationMean, homeAppreciationStdDev);
+    const yearRentGrowth = gaussian(rentGrowthMean, rentGrowthStdDev);
+    const yearInvestmentReturn = gaussian(investmentReturnMean, investmentReturnStdDev);
+    const monthlyInvReturn = yearInvestmentReturn / 12;
 
-  for (let year = 1; year <= investmentHorizonYears; year++) {
-    // Simulate 12 months
+    // ── Simulate 12 months ────────────────────────────────────────────────
     for (let m = 0; m < 12; m++) {
-      // --- BUY ---
+      // BUY: EMI payment & loan amortisation
       if (outstandingLoan > 0) {
-        const interestPortion = outstandingLoan * r;
+        const interestPortion = outstandingLoan * monthlyLoanRate;
         const principalPortion = Math.min(emi - interestPortion, outstandingLoan);
         outstandingLoan = Math.max(0, outstandingLoan - principalPortion);
         cumulativeBuyCost += emi;
       }
 
-      // --- RENT ---
+      // RENT: pay rent, invest portfolio + savings
       cumulativeRentCost += currentMonthlyRent;
 
-      // Renter invests the difference: EMI – rent (if positive) goes into portfolio
-      const monthlySavings = emi - currentMonthlyRent;
-      portfolioValue = portfolioValue * (1 + monthlyInvestmentReturn) + monthlySavings;
+      // Monthly buyer outflow = EMI (or 0 if loan paid off) + prorated annual costs
+      const monthlyOwnershipCost =
+        (outstandingLoan > 0 ? emi : 0) +
+        (currentHomeValue * (propertyTaxRate + maintenanceCostPercent)) / 12;
+
+      // Renter invests the difference (can be negative if rent > ownership cost)
+      const monthlySavings = monthlyOwnershipCost - currentMonthlyRent;
+      portfolioValue = portfolioValue * (1 + monthlyInvReturn) + monthlySavings;
     }
 
-    // Annual costs for buyer
-    const annualPropertyTax = currentPropertyValue * propertyTaxRate;
-    const annualMaintenance = currentPropertyValue * maintenanceCostRate;
+    // ── Annual adjustments ────────────────────────────────────────────────
+
+    // Buyer: property tax + maintenance are already accounted for monthly above;
+    // track them in cumulative cost too
+    const annualPropertyTax = currentHomeValue * propertyTaxRate;
+    const annualMaintenance = currentHomeValue * maintenanceCostPercent;
     cumulativeBuyCost += annualPropertyTax + annualMaintenance;
 
-    // Annual appreciation for buyer
-    currentPropertyValue *= 1 + annualAppreciation;
+    // Buyer: home appreciates
+    currentHomeValue *= 1 + yearAppreciation;
 
-    // Annual rental inflation
-    currentMonthlyRent *= 1 + annualRentalInflation;
+    // Renter: rent grows
+    currentMonthlyRent *= 1 + yearRentGrowth;
 
-    const netWorthBuy = currentPropertyValue - outstandingLoan;
+    // ── Snapshot ──────────────────────────────────────────────────────────
+    const netWorthBuy = currentHomeValue - outstandingLoan;
     const netWorthRent = portfolioValue;
 
     snapshots.push({
       year,
       cumulativeBuyCost,
-      propertyValue: currentPropertyValue,
+      propertyValue: currentHomeValue,
       outstandingLoan,
       netWorthBuy,
       cumulativeRentCost,
@@ -116,67 +189,101 @@ function simulateRun(inputs: CalculatorInputs): YearlySnapshot[] {
   return snapshots;
 }
 
-/**
- * Run Monte Carlo simulation and return percentile bands + summary stats.
- */
-export function runMonteCarloSimulation(inputs: CalculatorInputs): SimulationResult {
-  const allRuns: YearlySnapshot[][] = [];
+// ────────────────────────────────────────────────────────────────────────────────
+// Percentile helper
+// ────────────────────────────────────────────────────────────────────────────────
 
-  for (let i = 0; i < SIMULATION_RUNS; i++) {
-    allRuns.push(simulateRun(inputs));
+function percentile(sorted: number[], p: number): number {
+  const idx = p * (sorted.length - 1);
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo];
+  // Linear interpolation
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
+
+// ────────────────────────────────────────────────────────────────────────────────
+// Public API
+// ────────────────────────────────────────────────────────────────────────────────
+
+const DEFAULT_SEED = 42;
+
+export function runMonteCarloSimulation(
+  inputs: CalculatorInputs,
+  seed: number = DEFAULT_SEED,
+): SimulationResult {
+  const rng = createSeededRng(seed);
+  const gaussian = createGaussianSampler(rng);
+  const numRuns = inputs.numberOfSimulations;
+  const horizon = inputs.simulationYears;
+
+  // ── Run all simulations ─────────────────────────────────────────────────
+  const rawSimulations: YearlySnapshot[][] = [];
+  for (let i = 0; i < numRuns; i++) {
+    rawSimulations.push(simulateRun(inputs, gaussian));
   }
 
-  const horizon = inputs.investmentHorizonYears;
-
-  // For each year, compute percentile net worth values
-  const percentileLow: YearlySnapshot[] = [];
-  const percentileMid: YearlySnapshot[] = [];
-  const percentileHigh: YearlySnapshot[] = [];
+  // ── Compute per-year percentile distributions ───────────────────────────
+  const yearlyPercentiles: YearlyPercentiles[] = [];
 
   for (let yearIdx = 0; yearIdx < horizon; yearIdx++) {
-    const buyValues = allRuns.map((r) => r[yearIdx].netWorthBuy).sort((a, b) => a - b);
-    const rentValues = allRuns.map((r) => r[yearIdx].netWorthRent).sort((a, b) => a - b);
+    // Collect (buy−rent) differences and absolute values across all runs
+    const diffs: number[] = new Array(numRuns);
+    const buyVals: number[] = new Array(numRuns);
+    const rentVals: number[] = new Array(numRuns);
+    let buyWins = 0;
 
-    const p10 = Math.floor(SIMULATION_RUNS * 0.1);
-    const p50 = Math.floor(SIMULATION_RUNS * 0.5);
-    const p90 = Math.floor(SIMULATION_RUNS * 0.9);
+    for (let r = 0; r < numRuns; r++) {
+      const snap = rawSimulations[r][yearIdx];
+      buyVals[r] = snap.netWorthBuy;
+      rentVals[r] = snap.netWorthRent;
+      diffs[r] = snap.netWorthBuy - snap.netWorthRent;
+      if (diffs[r] > 0) buyWins++;
+    }
 
-    const baseSnapshot = allRuns[p50][yearIdx];
+    diffs.sort((a, b) => a - b);
+    buyVals.sort((a, b) => a - b);
+    rentVals.sort((a, b) => a - b);
 
-    percentileLow.push({
-      ...baseSnapshot,
-      netWorthBuy: buyValues[p10],
-      netWorthRent: rentValues[p10],
-    });
-    percentileMid.push({
-      ...baseSnapshot,
-      netWorthBuy: buyValues[p50],
-      netWorthRent: rentValues[p50],
-    });
-    percentileHigh.push({
-      ...baseSnapshot,
-      netWorthBuy: buyValues[p90],
-      netWorthRent: rentValues[p90],
+    yearlyPercentiles.push({
+      year: yearIdx + 1,
+      p10: percentile(diffs, 0.10),
+      p25: percentile(diffs, 0.25),
+      p50: percentile(diffs, 0.50),
+      p75: percentile(diffs, 0.75),
+      p90: percentile(diffs, 0.90),
+      buyProbability: buyWins / numRuns,
+      buyP10: percentile(buyVals, 0.10),
+      buyP50: percentile(buyVals, 0.50),
+      buyP90: percentile(buyVals, 0.90),
+      rentP10: percentile(rentVals, 0.10),
+      rentP50: percentile(rentVals, 0.50),
+      rentP90: percentile(rentVals, 0.90),
     });
   }
 
-  // Breakeven: first year where median buy net worth > median rent net worth
+  // ── Breakeven: median year where p50(buy−rent) ≥ 0 ─────────────────────
   let breakevenYear: number | null = null;
-  for (const snap of percentileMid) {
-    if (snap.netWorthBuy >= snap.netWorthRent) {
-      breakevenYear = snap.year;
+  for (const yp of yearlyPercentiles) {
+    if (yp.p50 >= 0) {
+      breakevenYear = yp.year;
       break;
     }
   }
 
-  // Confidence: fraction of runs where buy wins at horizon
-  const finalBuyValues = allRuns.map((r) => r[horizon - 1].netWorthBuy);
-  const finalRentValues = allRuns.map((r) => r[horizon - 1].netWorthRent);
-  const buyWinsCount = finalBuyValues.filter((b, i) => b > finalRentValues[i]).length;
-  const confidenceScore = Math.round((buyWinsCount / SIMULATION_RUNS) * 100);
+  // ── Milestone probabilities ─────────────────────────────────────────────
+  const probAt = (yr: number): number => {
+    if (yr > horizon) return 0;
+    return yearlyPercentiles[yr - 1]?.buyProbability ?? 0;
+  };
 
-  const finalNetWorthBuy = percentileMid[horizon - 1].netWorthBuy;
-  const finalNetWorthRent = percentileMid[horizon - 1].netWorthRent;
+  const buyProbabilityAtYear5 = probAt(5);
+  const buyProbabilityAtYear7 = probAt(7);
+  const buyProbabilityAtYear10 = probAt(10);
+
+  // ── Final-year summary ──────────────────────────────────────────────────
+  const final = yearlyPercentiles[horizon - 1];
+  const confidenceScore = Math.round(final.buyProbability * 100);
 
   let recommendation: 'buy' | 'rent' | 'neutral';
   if (confidenceScore >= 60) recommendation = 'buy';
@@ -184,13 +291,15 @@ export function runMonteCarloSimulation(inputs: CalculatorInputs): SimulationRes
   else recommendation = 'neutral';
 
   return {
+    yearlyPercentiles,
     breakevenYear,
-    percentileLow,
-    percentileMid,
-    percentileHigh,
-    finalNetWorthBuy,
-    finalNetWorthRent,
+    buyProbabilityAtYear5,
+    buyProbabilityAtYear7,
+    buyProbabilityAtYear10,
+    finalNetWorthBuy: final.buyP50,
+    finalNetWorthRent: final.rentP50,
     recommendation,
     confidenceScore,
+    rawSimulations,
   };
 }

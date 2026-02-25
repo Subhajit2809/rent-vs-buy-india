@@ -41,32 +41,52 @@ export interface LocationMatch {
   zone: ZoneData;
 }
 
-// ── Calculator ─────────────────────────────────────────────────────────────────
+// ── Simulation inputs ──────────────────────────────────────────────────────────
 
 export interface CalculatorInputs {
   /** Tracks the selected city id for display purposes */
   cityId: string;
   /** Tracks the selected zone id for display purposes */
   zoneId: string;
+
+  // ─ Property ─
+  homePrice: number;                     // total price in INR
   propertySizeSqFt: number;
-  propertyPrice: number;            // total price in INR
-  downPaymentPercent: number;       // 0–1
-  homeLoanRate: number;             // annual, e.g. 0.0875
-  loanTenureYears: number;
-  monthlyRent: number;              // current monthly rent
-  rentalInflationRate: number;      // annual, e.g. 0.05
-  propertyAppreciationRate: number; // annual, e.g. 0.07
-  propertyTaxRate: number;
-  maintenanceCostRate: number;
-  alternativeInvestmentReturn: number; // annual, e.g. 0.12
-  investmentHorizonYears: number;
-  stampDutyRate: number;            // one-time, e.g. 0.06
-  registrationFeeRate: number;      // one-time, e.g. 0.01
-  brokerageRate: number;            // one-time buying cost, e.g. 0.01
+
+  // ─ Loan ─
+  downPaymentPercent: number;            // 0–1 (default 0.20)
+  loanInterestRate: number;              // annual (default 0.085)
+  loanTenureYears: number;              // default 20
+
+  // ─ Transaction costs (one-time, as fraction of homePrice) ─
+  stampDutyPercent: number;              // default 0.05–0.07
+  registrationChargePercent: number;     // default 0.01
+  brokeragePercent: number;              // default 0.01
+
+  // ─ Ongoing ownership costs (annual, as fraction of current value) ─
+  propertyTaxRate: number;               // default 0.001–0.005
+  maintenanceCostPercent: number;        // default 0.01
+
+  // ─ Rent ─
+  monthlyRent: number;                   // current monthly rent in INR
+
+  // ─ Stochastic parameters (mean + stddev) ─
+  rentGrowthMean: number;               // default 0.05
+  rentGrowthStdDev: number;             // default 0.02
+  homeAppreciationMean: number;         // default 0.06
+  homeAppreciationStdDev: number;       // default 0.04
+  investmentReturnMean: number;         // default 0.10 (Nifty50 proxy)
+  investmentReturnStdDev: number;       // default 0.06
+  inflationRate: number;                // default 0.05
+
+  // ─ Simulation parameters ─
+  numberOfSimulations: number;           // default 1000
+  simulationYears: number;              // default 10
 }
 
 // ── Simulation output ──────────────────────────────────────────────────────────
 
+/** Snapshot of a single simulation run at a given year */
 export interface YearlySnapshot {
   year: number;
   // Buy scenario
@@ -80,13 +100,47 @@ export interface YearlySnapshot {
   netWorthRent: number;
 }
 
+/** Percentile distribution at a single year across all runs */
+export interface YearlyPercentiles {
+  year: number;
+  /** buy_net_worth − rent_net_worth at each percentile */
+  p10: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  p90: number;
+  /** Fraction of runs where buying is ahead at this year (0–1) */
+  buyProbability: number;
+  /** Absolute net-worth percentiles for charting */
+  buyP10: number;
+  buyP50: number;
+  buyP90: number;
+  rentP10: number;
+  rentP50: number;
+  rentP90: number;
+}
+
 export interface SimulationResult {
+  /** Percentile distributions for every year 1..simulationYears */
+  yearlyPercentiles: YearlyPercentiles[];
+
+  /** Median year where buying first surpasses renting (null if never) */
   breakevenYear: number | null;
-  percentileLow: YearlySnapshot[];   // 10th percentile
-  percentileMid: YearlySnapshot[];   // 50th percentile
-  percentileHigh: YearlySnapshot[];  // 90th percentile
+
+  /** P(buy > rent) at milestone years */
+  buyProbabilityAtYear5: number;
+  buyProbabilityAtYear7: number;
+  buyProbabilityAtYear10: number;
+
+  /** Median net-worth at final year */
   finalNetWorthBuy: number;
   finalNetWorthRent: number;
+
+  /** Overall recommendation derived from confidence at horizon */
   recommendation: 'buy' | 'rent' | 'neutral';
-  confidenceScore: number;           // 0–100
+  /** Percentage of simulations where buying wins at the horizon (0–100) */
+  confidenceScore: number;
+
+  /** Raw per-run data for downstream analysis/charting */
+  rawSimulations: YearlySnapshot[][];
 }
