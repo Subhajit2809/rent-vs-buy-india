@@ -5,25 +5,26 @@ import { Home, DollarSign, Percent, Calendar, TrendingUp, RefreshCw } from 'luci
 import CitySelector from './CitySelector';
 import ResultsChart from './ResultsChart';
 import BreakevenDisplay from './BreakevenDisplay';
-import { getDefaultInputsForCity } from '@/lib/cityData';
+import { getDefaultInputsForMatch } from '@/lib/cityData';
 import { runMonteCarloSimulation } from '@/lib/monteCarloSimulation';
-import type { CalculatorInputs, SimulationResult } from '@/lib/types';
+import type { CalculatorInputs, SimulationResult, LocationMatch } from '@/lib/types';
 
 const DEFAULT_INPUTS: CalculatorInputs = {
-  cityId: 'bangalore',
-  propertySizeSqFt: 1000,
-  propertyPrice: 12000000,
+  cityId: 'bengaluru',
+  zoneId: 'whitefield',
+  propertySizeSqFt: 950,
+  propertyPrice: 8500000,
   downPaymentPercent: 0.20,
   homeLoanRate: 0.0875,
   loanTenureYears: 20,
-  monthlyRent: 30000,
+  monthlyRent: 32000,
   rentalInflationRate: 0.06,
-  propertyAppreciationRate: 0.08,
+  propertyAppreciationRate: 0.09,
   propertyTaxRate: 0.005,
   maintenanceCostRate: 0.01,
   alternativeInvestmentReturn: 0.12,
   investmentHorizonYears: 20,
-  stampDutyRate: 0.05,
+  stampDutyRate: 0.055,
   registrationFeeRate: 0.01,
   brokerageRate: 0.01,
 };
@@ -41,7 +42,7 @@ interface FieldConfig {
 
 const FIELDS: FieldConfig[] = [
   { key: 'propertyPrice', label: 'Property Price (₹)', type: 'number', icon: <Home size={14} />, step: 100000, min: 0, format: 'inr', section: 'Property' },
-  { key: 'propertySizeSqFt', label: 'Size (sq ft)', type: 'number', icon: <Home size={14} />, step: 100, min: 100, format: 'sqft', section: 'Property' },
+  { key: 'propertySizeSqFt', label: 'Size (sq ft)', type: 'number', icon: <Home size={14} />, step: 50, min: 100, format: 'sqft', section: 'Property' },
   { key: 'downPaymentPercent', label: 'Down Payment (%)', type: 'number', icon: <Percent size={14} />, step: 0.01, min: 0.05, format: 'percent', section: 'Loan' },
   { key: 'homeLoanRate', label: 'Home Loan Rate (%)', type: 'number', icon: <Percent size={14} />, step: 0.005, min: 0.01, format: 'percent', section: 'Loan' },
   { key: 'loanTenureYears', label: 'Loan Tenure (yrs)', type: 'number', icon: <Calendar size={14} />, step: 1, min: 1, format: 'years', section: 'Loan' },
@@ -59,7 +60,6 @@ const FIELDS: FieldConfig[] = [
 
 function displayValue(value: number, format: FieldConfig['format']): string {
   if (format === 'percent') return (value * 100).toFixed(2);
-  if (format === 'inr') return value.toString();
   return value.toString();
 }
 
@@ -71,16 +71,13 @@ function parseValue(raw: string, format: FieldConfig['format']): number {
 }
 
 export default function Calculator() {
-  const [inputs, setInputs] = useState<CalculatorInputs>({
-    ...DEFAULT_INPUTS,
-    ...getDefaultInputsForCity('bangalore'),
-  });
+  const [inputs, setInputs] = useState<CalculatorInputs>(DEFAULT_INPUTS);
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleCityChange = useCallback((cityId: string) => {
-    const cityDefaults = getDefaultInputsForCity(cityId);
-    setInputs((prev) => ({ ...prev, ...cityDefaults, cityId }));
+  const handleLocationSelect = useCallback((match: LocationMatch) => {
+    const defaults = getDefaultInputsForMatch(match);
+    setInputs((prev) => ({ ...prev, ...defaults }));
     setResult(null);
   }, []);
 
@@ -95,7 +92,7 @@ export default function Calculator() {
 
   const handleSimulate = useCallback(() => {
     setLoading(true);
-    // Yield to browser to paint loading state before heavy computation
+    // Yield to browser to paint the loading state before heavy computation
     setTimeout(() => {
       const sim = runMonteCarloSimulation(inputs);
       setResult(sim);
@@ -104,14 +101,27 @@ export default function Calculator() {
   }, [inputs]);
 
   const seen = new Set<string>();
-  const sections = FIELDS.map((f) => f.section).filter((s) => (seen.has(s) ? false : seen.add(s) && true));
+  const sections = FIELDS.map((f) => f.section).filter(
+    (s) => (seen.has(s) ? false : seen.add(s) && true)
+  );
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-8 items-start">
-      {/* Left panel: inputs */}
+      {/* ── Left panel: inputs ── */}
       <aside className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex flex-col gap-6">
-        <CitySelector value={inputs.cityId} onChange={handleCityChange} />
+        {/* Location selector */}
+        <div className="flex flex-col gap-2">
+          <h3 className="text-xs font-semibold uppercase tracking-widest text-gray-400 border-b pb-1">
+            Location
+          </h3>
+          <CitySelector
+            onSelect={handleLocationSelect}
+            currentCityId={inputs.cityId}
+            currentZoneId={inputs.zoneId}
+          />
+        </div>
 
+        {/* Numeric input sections */}
         {sections.map((section) => {
           const sectionFields = FIELDS.filter((f) => f.section === section);
           return (
@@ -160,7 +170,7 @@ export default function Calculator() {
         </button>
       </aside>
 
-      {/* Right panel: results */}
+      {/* ── Right panel: results ── */}
       <main className="flex flex-col gap-6">
         {result ? (
           <>
@@ -174,7 +184,7 @@ export default function Calculator() {
           <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 h-64 text-center gap-3">
             <TrendingUp size={36} className="text-gray-300" />
             <p className="text-gray-400 text-sm">
-              Configure your inputs and click <strong>Run Simulation</strong> to see results.
+              Select a location and click <strong>Run Simulation</strong> to see results.
             </p>
           </div>
         )}
