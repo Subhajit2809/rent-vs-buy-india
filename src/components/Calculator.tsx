@@ -17,11 +17,8 @@ import {
   LineChart,
 } from 'lucide-react';
 import CitySelector from './CitySelector';
-import ResultsChart from './ResultsChart';
-import BreakevenDisplay from './BreakevenDisplay';
 import { getDefaultInputsForMatch } from '@/lib/cityData';
-import { runMonteCarloSimulation } from '@/lib/monteCarloSimulation';
-import type { CalculatorInputs, SimulationResult, LocationMatch } from '@/lib/types';
+import type { CalculatorInputs, LocationMatch } from '@/lib/types';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Indian number formatting
@@ -356,7 +353,7 @@ const ADVANCED_SECTIONS: AdvancedSection[] = [
 // Defaults
 // ─────────────────────────────────────────────────────────────────────────────
 
-const DEFAULT_INPUTS: CalculatorInputs = {
+export const DEFAULT_INPUTS: CalculatorInputs = {
   cityId: 'bengaluru',
   zoneId: 'whitefield',
   homePrice: 8500000,
@@ -566,34 +563,35 @@ function CollapsibleSection({
 // Main Calculator
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function Calculator() {
-  const [inputs, setInputs] = useState<CalculatorInputs>(DEFAULT_INPUTS);
-  const [result, setResult] = useState<SimulationResult | null>(null);
-  const [loading, setLoading] = useState(false);
+interface CalculatorProps {
+  inputs: CalculatorInputs;
+  onInputsChange: (inputs: CalculatorInputs) => void;
+  loading: boolean;
+  onSimulate: () => void;
+}
+
+export default function Calculator({
+  inputs,
+  onInputsChange,
+  loading,
+  onSimulate,
+}: CalculatorProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
-  const handleLocationSelect = useCallback((match: LocationMatch) => {
-    const defaults = getDefaultInputsForMatch(match);
-    setInputs((prev) => ({ ...prev, ...defaults }));
-    setResult(null);
-  }, []);
+  const handleLocationSelect = useCallback(
+    (match: LocationMatch) => {
+      const defaults = getDefaultInputsForMatch(match);
+      onInputsChange({ ...inputs, ...defaults });
+    },
+    [inputs, onInputsChange],
+  );
 
   const handleFieldChange = useCallback(
     (key: keyof CalculatorInputs, value: number) => {
-      setInputs((prev) => ({ ...prev, [key]: value }));
-      setResult(null);
+      onInputsChange({ ...inputs, [key]: value });
     },
-    [],
+    [inputs, onInputsChange],
   );
-
-  const handleSimulate = useCallback(() => {
-    setLoading(true);
-    setTimeout(() => {
-      const sim = runMonteCarloSimulation(inputs);
-      setResult(sim);
-      setLoading(false);
-    }, 0);
-  }, [inputs]);
 
   // ── EMI preview ────────────────────────────────────────────────────────────
   const loanAmount = inputs.homePrice * (1 - inputs.downPaymentPercent);
@@ -606,125 +604,96 @@ export default function Calculator() {
       : loanAmount / numPayments;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-6 lg:gap-8 items-start">
-      {/* ── Left panel: inputs ── */}
-      <div className="flex flex-col gap-5">
-        {/* Location card */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-          <CitySelector
-            onSelect={handleLocationSelect}
-            currentCityId={inputs.cityId}
-            currentZoneId={inputs.zoneId}
-          />
-        </div>
-
-        {/* Primary inputs card */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 flex flex-col gap-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {PRIMARY_FIELDS.map((field) => (
-              <FieldInput
-                key={field.key}
-                field={field}
-                value={inputs[field.key] as number}
-                onChange={handleFieldChange}
-                large
-              />
-            ))}
-          </div>
-
-          {/* EMI quick preview */}
-          <div className="flex items-center justify-between rounded-lg bg-indigo-50/60 border border-indigo-100 px-4 py-2.5">
-            <div className="flex flex-col">
-              <span className="text-[10px] uppercase tracking-widest text-indigo-400 font-semibold">
-                Estimated EMI
-              </span>
-              <span className="text-base font-bold text-indigo-700">{formatINR(emi)}/mo</span>
-            </div>
-            <div className="flex flex-col items-end">
-              <span className="text-[10px] uppercase tracking-widest text-indigo-400 font-semibold">
-                Loan Amount
-              </span>
-              <span className="text-sm font-semibold text-indigo-600">
-                {formatINR(loanAmount)}
-              </span>
-            </div>
-          </div>
-
-          {/* Run button */}
-          <button
-            onClick={handleSimulate}
-            disabled={loading}
-            className="w-full flex items-center justify-center gap-2.5 rounded-xl bg-indigo-600 px-4 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 active:scale-[0.98] transition disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {loading ? (
-              <>
-                <RefreshCw size={16} className="animate-spin" />
-                Running {inputs.numberOfSimulations.toLocaleString()} simulations…
-              </>
-            ) : (
-              <>
-                <TrendingUp size={16} />
-                Run Simulation
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* Advanced settings */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setAdvancedOpen((o) => !o)}
-            className="w-full flex items-center gap-2 px-5 py-4 text-left hover:bg-gray-50/50 transition-colors"
-          >
-            <Settings2 size={15} className="text-gray-400" />
-            <span className="text-sm font-semibold text-gray-600 flex-1">Advanced Settings</span>
-            <span className="text-[10px] text-gray-400 font-medium mr-1">
-              {advancedOpen ? 'Hide' : 'Show'}
-            </span>
-            <ChevronDown
-              size={14}
-              className={`text-gray-400 transition-transform duration-200 ${advancedOpen ? 'rotate-180' : ''}`}
-            />
-          </button>
-          {advancedOpen && (
-            <div className="px-4 pb-4 flex flex-col gap-2">
-              {ADVANCED_SECTIONS.map((section) => (
-                <CollapsibleSection
-                  key={section.id}
-                  section={section}
-                  inputs={inputs}
-                  onChange={handleFieldChange}
-                  defaultOpen={section.id === 'loan'}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+    <div className="flex flex-col gap-5">
+      {/* Location card */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+        <CitySelector
+          onSelect={handleLocationSelect}
+          currentCityId={inputs.cityId}
+          currentZoneId={inputs.zoneId}
+        />
       </div>
 
-      {/* ── Right panel: results ── */}
-      <div className="flex flex-col gap-5">
-        {result ? (
-          <>
-            <BreakevenDisplay result={result} horizonYears={inputs.simulationYears} />
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 sm:p-6">
-              <h2 className="text-sm font-semibold text-gray-700 mb-4">Net Worth Trajectory</h2>
-              <ResultsChart result={result} />
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50/50 py-20 sm:py-28 text-center gap-4 px-6">
-            <div className="w-14 h-14 rounded-2xl bg-indigo-50 flex items-center justify-center">
-              <TrendingUp size={28} className="text-indigo-300" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <p className="text-gray-500 text-sm font-medium">No simulation yet</p>
-              <p className="text-gray-400 text-xs max-w-xs mx-auto">
-                Select a location, adjust your inputs, and click{' '}
-                <strong className="text-gray-500">Run Simulation</strong> to compare buying vs renting.
-              </p>
-            </div>
+      {/* Primary inputs card */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 flex flex-col gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {PRIMARY_FIELDS.map((field) => (
+            <FieldInput
+              key={field.key}
+              field={field}
+              value={inputs[field.key] as number}
+              onChange={handleFieldChange}
+              large
+            />
+          ))}
+        </div>
+
+        {/* EMI quick preview */}
+        <div className="flex items-center justify-between rounded-lg bg-indigo-50/60 border border-indigo-100 px-4 py-2.5">
+          <div className="flex flex-col">
+            <span className="text-[10px] uppercase tracking-widest text-indigo-400 font-semibold">
+              Estimated EMI
+            </span>
+            <span className="text-base font-bold text-indigo-700">{formatINR(emi)}/mo</span>
+          </div>
+          <div className="flex flex-col items-end">
+            <span className="text-[10px] uppercase tracking-widest text-indigo-400 font-semibold">
+              Loan Amount
+            </span>
+            <span className="text-sm font-semibold text-indigo-600">
+              {formatINR(loanAmount)}
+            </span>
+          </div>
+        </div>
+
+        {/* Run button */}
+        <button
+          onClick={onSimulate}
+          disabled={loading}
+          className="w-full flex items-center justify-center gap-2.5 rounded-xl bg-indigo-600 px-4 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 active:scale-[0.98] transition disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          {loading ? (
+            <>
+              <RefreshCw size={16} className="animate-spin" />
+              Running {inputs.numberOfSimulations.toLocaleString()} simulations…
+            </>
+          ) : (
+            <>
+              <TrendingUp size={16} />
+              Run Simulation
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Advanced settings */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setAdvancedOpen((o) => !o)}
+          className="w-full flex items-center gap-2 px-5 py-4 text-left hover:bg-gray-50/50 transition-colors"
+        >
+          <Settings2 size={15} className="text-gray-400" />
+          <span className="text-sm font-semibold text-gray-600 flex-1">Advanced Settings</span>
+          <span className="text-[10px] text-gray-400 font-medium mr-1">
+            {advancedOpen ? 'Hide' : 'Show'}
+          </span>
+          <ChevronDown
+            size={14}
+            className={`text-gray-400 transition-transform duration-200 ${advancedOpen ? 'rotate-180' : ''}`}
+          />
+        </button>
+        {advancedOpen && (
+          <div className="px-4 pb-4 flex flex-col gap-2">
+            {ADVANCED_SECTIONS.map((section) => (
+              <CollapsibleSection
+                key={section.id}
+                section={section}
+                inputs={inputs}
+                onChange={handleFieldChange}
+                defaultOpen={section.id === 'loan'}
+              />
+            ))}
           </div>
         )}
       </div>
