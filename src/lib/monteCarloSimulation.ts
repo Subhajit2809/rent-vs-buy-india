@@ -254,10 +254,14 @@ export function runMonteCarloSimulation(
       p90: percentile(diffs, 0.90),
       buyProbability: buyWins / numRuns,
       buyP10: percentile(buyVals, 0.10),
+      buyP25: percentile(buyVals, 0.25),
       buyP50: percentile(buyVals, 0.50),
+      buyP75: percentile(buyVals, 0.75),
       buyP90: percentile(buyVals, 0.90),
       rentP10: percentile(rentVals, 0.10),
+      rentP25: percentile(rentVals, 0.25),
       rentP50: percentile(rentVals, 0.50),
+      rentP75: percentile(rentVals, 0.75),
       rentP90: percentile(rentVals, 0.90),
     });
   }

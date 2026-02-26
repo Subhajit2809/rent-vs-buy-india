@@ -113,10 +113,14 @@ export interface YearlyPercentiles {
   buyProbability: number;
   /** Absolute net-worth percentiles for charting */
   buyP10: number;
+  buyP25: number;
   buyP50: number;
+  buyP75: number;
   buyP90: number;
   rentP10: number;
+  rentP25: number;
   rentP50: number;
+  rentP75: number;
   rentP90: number;
 }
 
