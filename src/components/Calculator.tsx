@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import {
   Home,
   IndianRupee,
@@ -553,12 +553,16 @@ export default function Calculator({
 }: CalculatorProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
+  // Keep a ref to latest inputs so handleLocationSelect stays stable
+  const inputsRef = useRef(inputs);
+  useEffect(() => { inputsRef.current = inputs; });
+
   const handleLocationSelect = useCallback(
     (match: LocationMatch) => {
       const defaults = getDefaultInputsForMatch(match);
-      onInputsChange({ ...inputs, ...defaults });
+      onInputsChange({ ...inputsRef.current, ...defaults });
     },
-    [inputs, onInputsChange],
+    [onInputsChange],
   );
 
   const handleFieldChange = useCallback(

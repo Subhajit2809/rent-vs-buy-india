@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { MapPin, Search, CheckCircle, ChevronDown, X } from 'lucide-react';
 import { getCities, getZonesByCity, getDataByPinCode } from '@/lib/cityData';
 import type { LocationMatch } from '@/lib/types';
@@ -31,6 +31,10 @@ export default function CitySelector({
   const [dropdownZone, setDropdownZone] = useState(currentZoneId);
 
   const pinRef = useRef<HTMLInputElement>(null);
+  // Keep a ref to onSelect so handlePinChange stays stable without capturing onSelect
+  const onSelectRef = useRef(onSelect);
+  useEffect(() => { onSelectRef.current = onSelect; });
+
   const cities = getCities();
   const cityNames = cities.map((c) => c.name).join(', ');
 
@@ -60,6 +64,7 @@ export default function CitySelector({
         setPinMatch(match);
         setDropdownCity(match.city.id);
         setDropdownZone(match.zone.zoneId);
+        onSelectRef.current(match);
       } else {
         setPinStatus('not_found');
         setPinMatch(null);
@@ -74,11 +79,6 @@ export default function CitySelector({
     setPinMatch(null);
     pinRef.current?.focus();
   }, []);
-
-  // Auto-apply when pin code resolves
-  useEffect(() => {
-    if (pinMatch) onSelect(pinMatch);
-  }, [pinMatch, onSelect]);
 
   // ── Dropdown fallback ──────────────────────────────────────────────────────
 
