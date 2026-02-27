@@ -12,57 +12,55 @@ import type { CalculatorInputs, SimulationResult } from '@/lib/types';
 // URL ↔ Inputs serialisation (share links)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Short param keys to keep URLs compact */
-const PARAM_MAP: Record<string, keyof CalculatorInputs> = {
-  c: 'cityId',
-  z: 'zoneId',
-  hp: 'homePrice',
-  sz: 'propertySizeSqFt',
-  dp: 'downPaymentPercent',
-  lr: 'loanInterestRate',
-  lt: 'loanTenureYears',
-  sd: 'stampDutyPercent',
-  rc: 'registrationChargePercent',
-  bk: 'brokeragePercent',
-  pt: 'propertyTaxRate',
-  mc: 'maintenanceCostPercent',
-  mr: 'monthlyRent',
-  rgm: 'rentGrowthMean',
-  rgs: 'rentGrowthStdDev',
-  ham: 'homeAppreciationMean',
-  has: 'homeAppreciationStdDev',
-  irm: 'investmentReturnMean',
-  irs: 'investmentReturnStdDev',
-  inf: 'inflationRate',
-  ns: 'numberOfSimulations',
-  sy: 'simulationYears',
-};
-
-const REVERSE_PARAM_MAP: Record<string, string> = {};
-for (const [short, long] of Object.entries(PARAM_MAP)) {
-  REVERSE_PARAM_MAP[long] = short;
-}
+/** Readable param names → CalculatorInputs keys */
+const PARAM_MAP: [string, keyof CalculatorInputs][] = [
+  ['city', 'cityId'],
+  ['zone', 'zoneId'],
+  ['price', 'homePrice'],
+  ['sqft', 'propertySizeSqFt'],
+  ['down', 'downPaymentPercent'],
+  ['rate', 'loanInterestRate'],
+  ['tenure', 'loanTenureYears'],
+  ['stamp', 'stampDutyPercent'],
+  ['reg', 'registrationChargePercent'],
+  ['brokerage', 'brokeragePercent'],
+  ['ptax', 'propertyTaxRate'],
+  ['maint', 'maintenanceCostPercent'],
+  ['rent', 'monthlyRent'],
+  ['rentgr', 'rentGrowthMean'],
+  ['rentsd', 'rentGrowthStdDev'],
+  ['appgr', 'homeAppreciationMean'],
+  ['appsd', 'homeAppreciationStdDev'],
+  ['invgr', 'investmentReturnMean'],
+  ['invsd', 'investmentReturnStdDev'],
+  ['inflation', 'inflationRate'],
+  ['sims', 'numberOfSimulations'],
+  ['years', 'simulationYears'],
+];
 
 function encodeInputsToParams(inputs: CalculatorInputs): string {
   const params = new URLSearchParams();
-  for (const [short, key] of Object.entries(PARAM_MAP)) {
+  for (const [param, key] of PARAM_MAP) {
     const val = inputs[key];
     const def = DEFAULT_INPUTS[key];
     // Only encode non-default values to keep URL short
     if (val !== def) {
-      params.set(short, String(val));
+      params.set(param, String(val));
     }
   }
   return params.toString();
 }
 
-function decodeParamsToInputs(search: string): CalculatorInputs {
+function decodeParamsToInputs(search: string): CalculatorInputs | null {
   const params = new URLSearchParams(search);
+  // Return null if there are no recognised params at all
+  let found = false;
   const inputs = { ...DEFAULT_INPUTS };
 
-  for (const [short, key] of Object.entries(PARAM_MAP)) {
-    const raw = params.get(short);
+  for (const [param, key] of PARAM_MAP) {
+    const raw = params.get(param);
     if (raw == null) continue;
+    found = true;
     if (key === 'cityId' || key === 'zoneId') {
       (inputs as Record<string, unknown>)[key] = raw;
     } else {
@@ -73,7 +71,14 @@ function decodeParamsToInputs(search: string): CalculatorInputs {
     }
   }
 
-  return inputs;
+  return found ? inputs : null;
+}
+
+/** Push current inputs into the address bar without a navigation */
+function syncUrlToInputs(inputs: CalculatorInputs) {
+  const qs = encodeInputsToParams(inputs);
+  const url = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+  window.history.replaceState(null, '', url);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -145,12 +150,11 @@ function FAQItem({ q, a }: { q: string; a: string }) {
 // Share button
 // ─────────────────────────────────────────────────────────────────────────────
 
-function ShareButton({ inputs }: { inputs: CalculatorInputs }) {
+function CopyLinkButton() {
   const [copied, setCopied] = useState(false);
 
-  const handleShare = useCallback(() => {
-    const qs = encodeInputsToParams(inputs);
-    const url = `${window.location.origin}${window.location.pathname}${qs ? `?${qs}` : ''}`;
+  const handleCopy = useCallback(() => {
+    const url = window.location.href;
 
     if (navigator.clipboard) {
       navigator.clipboard.writeText(url).then(() => {
@@ -158,9 +162,11 @@ function ShareButton({ inputs }: { inputs: CalculatorInputs }) {
         setTimeout(() => setCopied(false), 2000);
       });
     } else {
-      // Fallback
+      // Fallback for older browsers
       const ta = document.createElement('textarea');
       ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
       document.execCommand('copy');
@@ -168,22 +174,22 @@ function ShareButton({ inputs }: { inputs: CalculatorInputs }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
-  }, [inputs]);
+  }, []);
 
   return (
     <button
-      onClick={handleShare}
-      className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 shadow-sm hover:bg-gray-50 active:scale-[0.97] transition"
+      onClick={handleCopy}
+      className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-sm font-medium text-gray-600 shadow-sm hover:bg-gray-50 active:scale-[0.97] transition"
     >
       {copied ? (
         <>
           <Check size={15} className="text-emerald-500" />
-          <span className="text-emerald-600">Link copied!</span>
+          <span className="text-emerald-600">Copied!</span>
         </>
       ) : (
         <>
           <Share2 size={15} />
-          Share Results
+          Copy Link
         </>
       )}
     </button>
@@ -203,14 +209,34 @@ export default function HomePage() {
   const hasHydrated = useRef(false);
   const { run: runSimulation } = useSimulationWorker();
 
+  // ── Hydrate from URL & auto-run if params present ─────────────────────────
+
+  const runWithInputs = useCallback(
+    (inp: CalculatorInputs) => {
+      setLoading(true);
+      syncUrlToInputs(inp);
+      runSimulation(inp).then((sim) => {
+        setResult(sim);
+        setLoading(false);
+        setTimeout(() => {
+          resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 50);
+      });
+    },
+    [runSimulation],
+  );
+
   useEffect(() => {
     if (hasHydrated.current) return;
     hasHydrated.current = true;
-    const search = window.location.search;
-    if (search) {
-      setInputs(decodeParamsToInputs(search));
+
+    const decoded = decodeParamsToInputs(window.location.search);
+    if (decoded) {
+      setInputs(decoded);
+      // Auto-run simulation from shared link
+      runWithInputs(decoded);
     }
-  }, []);
+  }, [runWithInputs]);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
 
@@ -220,16 +246,8 @@ export default function HomePage() {
   }, []);
 
   const handleSimulate = useCallback(() => {
-    setLoading(true);
-    runSimulation(inputs).then((sim) => {
-      setResult(sim);
-      setLoading(false);
-      // Scroll results into view after render
-      setTimeout(() => {
-        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 50);
-    });
-  }, [inputs, runSimulation]);
+    runWithInputs(inputs);
+  }, [inputs, runWithInputs]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -289,7 +307,7 @@ export default function HomePage() {
                 {/* Share bar */}
                 <div className="flex items-center justify-between animate-fade-in-up">
                   <h2 className="text-lg font-bold text-gray-800">Results</h2>
-                  <ShareButton inputs={inputs} />
+                  <CopyLinkButton />
                 </div>
 
                 {/* Breakeven display */}
