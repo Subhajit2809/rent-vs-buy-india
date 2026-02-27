@@ -18,33 +18,8 @@ import {
 } from 'lucide-react';
 import CitySelector from './CitySelector';
 import { getDefaultInputsForMatch } from '@/lib/cityData';
+import { formatINR, formatINRInput, parseINRInput } from '@/lib/format';
 import type { CalculatorInputs, LocationMatch } from '@/lib/types';
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Indian number formatting
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** Formats a number in the Indian lakh/crore system: 12,50,000 → ₹12.50 L */
-function formatINR(value: number): string {
-  if (value === 0) return '₹0';
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
-  if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)} Cr`;
-  if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(2)} L`;
-  return `${sign}₹${abs.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
-}
-
-/** Formats for input display — raw number with Indian grouping */
-function formatINRInput(value: number): string {
-  return value.toLocaleString('en-IN', { maximumFractionDigits: 0 });
-}
-
-/** Parses an Indian-formatted string back to a number */
-function parseINRInput(raw: string): number {
-  const cleaned = raw.replace(/[^0-9.-]/g, '');
-  const num = parseFloat(cleaned);
-  return isNaN(num) ? 0 : num;
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tooltip component
@@ -629,7 +604,7 @@ export default function Calculator({
         </div>
 
         {/* EMI quick preview */}
-        <div className="flex items-center justify-between rounded-lg bg-indigo-50/60 border border-indigo-100 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-indigo-50/60 border border-indigo-100 px-4 py-2.5">
           <div className="flex flex-col">
             <span className="text-[10px] uppercase tracking-widest text-indigo-400 font-semibold">
               Estimated EMI

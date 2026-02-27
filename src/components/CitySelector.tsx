@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { MapPin, Search, CheckCircle, AlertCircle, ChevronDown, X } from 'lucide-react';
+import { MapPin, Search, CheckCircle, ChevronDown, X } from 'lucide-react';
 import { getCities, getZonesByCity, getDataByPinCode } from '@/lib/cityData';
 import type { LocationMatch } from '@/lib/types';
 
@@ -11,7 +11,12 @@ interface CitySelectorProps {
   currentZoneId?: string;
 }
 
-type PinStatus = 'idle' | 'found' | 'not_found';
+type PinStatus = 'idle' | 'found' | 'not_found' | 'invalid';
+
+/** Indian PIN codes: exactly 6 digits, first digit 1-9 */
+function validatePinFormat(pin: string): boolean {
+  return /^[1-9]\d{5}$/.test(pin);
+}
 
 export default function CitySelector({
   onSelect,
@@ -27,30 +32,41 @@ export default function CitySelector({
 
   const pinRef = useRef<HTMLInputElement>(null);
   const cities = getCities();
+  const cityNames = cities.map((c) => c.name).join(', ');
 
   // ── Pin code search (auto-detect on 6 digits) ─────────────────────────────
 
-  const handlePinChange = useCallback((raw: string) => {
-    const val = raw.replace(/\D/g, '').slice(0, 6);
-    setPinCode(val);
+  const handlePinChange = useCallback(
+    (raw: string) => {
+      const val = raw.replace(/\D/g, '').slice(0, 6);
+      setPinCode(val);
 
-    if (val.length < 6) {
-      setPinStatus('idle');
-      setPinMatch(null);
-      return;
-    }
+      if (val.length < 6) {
+        setPinStatus('idle');
+        setPinMatch(null);
+        return;
+      }
 
-    const match = getDataByPinCode(val);
-    if (match) {
-      setPinStatus('found');
-      setPinMatch(match);
-      setDropdownCity(match.city.id);
-      setDropdownZone(match.zone.zoneId);
-    } else {
-      setPinStatus('not_found');
-      setPinMatch(null);
-    }
-  }, []);
+      // Validate format (first digit 1-9)
+      if (!validatePinFormat(val)) {
+        setPinStatus('invalid');
+        setPinMatch(null);
+        return;
+      }
+
+      const match = getDataByPinCode(val);
+      if (match) {
+        setPinStatus('found');
+        setPinMatch(match);
+        setDropdownCity(match.city.id);
+        setDropdownZone(match.zone.zoneId);
+      } else {
+        setPinStatus('not_found');
+        setPinMatch(null);
+      }
+    },
+    [],
+  );
 
   const handlePinClear = useCallback(() => {
     setPinCode('');
@@ -106,6 +122,11 @@ export default function CitySelector({
         })()
       : null;
 
+  // ── Error/status states ────────────────────────────────────────────────────
+
+  const isError = pinStatus === 'not_found' || pinStatus === 'invalid';
+  const showClearButton = pinCode.length > 0 && (pinStatus === 'idle' || isError);
+
   return (
     <div className="flex flex-col gap-3">
       {/* Active location badge */}
@@ -134,22 +155,25 @@ export default function CitySelector({
             placeholder="e.g. 560066"
             value={pinCode}
             onChange={(e) => handlePinChange(e.target.value)}
+            aria-invalid={isError}
+            aria-describedby={isError ? 'pin-error' : undefined}
             className={[
               'w-full rounded-lg border pl-9 pr-9 py-2.5 text-sm font-medium',
               'focus:outline-none focus:ring-2 transition-colors',
               pinStatus === 'found'
                 ? 'border-emerald-300 focus:ring-emerald-100 bg-emerald-50/50 text-emerald-800'
-                : pinStatus === 'not_found'
+                : isError
                   ? 'border-rose-300 focus:ring-rose-100 bg-rose-50/50 text-rose-800'
                   : 'border-gray-200 focus:ring-indigo-100 focus:border-indigo-400 text-gray-800',
             ].join(' ')}
           />
-          {/* Right icon: status or clear */}
-          {pinCode.length > 0 && pinStatus === 'idle' && (
+          {/* Right icon: clear button or status icon */}
+          {showClearButton && (
             <button
               type="button"
               onClick={handlePinClear}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-300 hover:text-gray-500 transition-colors"
+              aria-label="Clear PIN code"
             >
               <X size={14} />
             </button>
@@ -160,12 +184,6 @@ export default function CitySelector({
               className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-500"
             />
           )}
-          {pinStatus === 'not_found' && (
-            <AlertCircle
-              size={15}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-rose-400"
-            />
-          )}
         </div>
 
         {/* Inline feedback */}
@@ -174,10 +192,21 @@ export default function CitySelector({
             {pinMatch.zone.zoneName}, {pinMatch.city.name}
           </p>
         )}
-        {pinStatus === 'not_found' && (
-          <p className="text-xs text-rose-500 leading-tight">
-            PIN not in dataset. Try the dropdowns below.
+        {pinStatus === 'invalid' && (
+          <p id="pin-error" className="text-xs text-rose-500 leading-tight" role="alert">
+            Invalid PIN code format. Indian PIN codes are 6 digits starting with 1-9.
           </p>
+        )}
+        {pinStatus === 'not_found' && (
+          <div id="pin-error" className="flex flex-col gap-1" role="alert">
+            <p className="text-xs text-rose-500 leading-tight">
+              This PIN code isn&apos;t in our dataset.
+            </p>
+            <p className="text-[11px] text-gray-400 leading-tight">
+              We cover select zones in {cityNames}. Use the dropdowns below to pick
+              the nearest neighbourhood, or adjust the auto-filled values manually.
+            </p>
+          </div>
         )}
       </div>
 

@@ -8,23 +8,12 @@ import {
   Target,
   PiggyBank,
 } from 'lucide-react';
+import { formatINR } from '@/lib/format';
 import type { SimulationResult } from '@/lib/types';
 
 interface BreakevenDisplayProps {
   result: SimulationResult;
   horizonYears: number;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────────────────────
-
-function formatINR(value: number): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
-  if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)} Cr`;
-  if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(1)} L`;
-  return `${sign}₹${abs.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
 type Sentiment = 'positive' | 'neutral' | 'negative';
@@ -134,7 +123,7 @@ function StatCard({
     >
       <div className="flex items-center gap-2">
         <Icon size={15} className={c.accent} />
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+        <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-gray-500 leading-tight">
           {label}
         </span>
       </div>
@@ -181,7 +170,7 @@ export default function BreakevenDisplay({ result, horizonYears }: BreakevenDisp
     <div className="flex flex-col gap-4">
       {/* ── Hero: breakeven year ──────────────────────────────────────────── */}
       <div
-        className={`rounded-2xl border ${heroColors.border} ${heroColors.bg} px-6 py-6 sm:py-8 flex flex-col items-center text-center gap-2`}
+        className={`rounded-2xl border ${heroColors.border} ${heroColors.bg} px-4 sm:px-6 py-6 sm:py-8 flex flex-col items-center text-center gap-2`}
       >
         <div className="flex items-center gap-2">
           {recommendation === 'buy' ? (
@@ -198,7 +187,7 @@ export default function BreakevenDisplay({ result, horizonYears }: BreakevenDisp
 
         {breakevenYear ? (
           <>
-            <p className={`text-5xl sm:text-6xl font-black ${heroColors.text} leading-none`}>
+            <p className={`text-4xl sm:text-6xl font-black ${heroColors.text} leading-none`}>
               Year {breakevenYear}
             </p>
             <p className="text-sm text-gray-500 max-w-md">
@@ -208,7 +197,7 @@ export default function BreakevenDisplay({ result, horizonYears }: BreakevenDisp
           </>
         ) : (
           <>
-            <p className={`text-3xl sm:text-4xl font-black ${heroColors.text} leading-tight`}>
+            <p className={`text-2xl sm:text-4xl font-black ${heroColors.text} leading-tight`}>
               Renting wins for {horizonYears}+ years
             </p>
             <p className="text-sm text-gray-500 max-w-md">

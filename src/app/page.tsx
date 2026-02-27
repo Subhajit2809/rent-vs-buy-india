@@ -5,7 +5,7 @@ import { Home, TrendingUp, Share2, Check, ChevronDown } from 'lucide-react';
 import Calculator, { DEFAULT_INPUTS } from '@/components/Calculator';
 import ResultsChart from '@/components/ResultsChart';
 import BreakevenDisplay from '@/components/BreakevenDisplay';
-import { runMonteCarloSimulation } from '@/lib/monteCarloSimulation';
+import { useSimulationWorker } from '@/lib/useSimulationWorker';
 import type { CalculatorInputs, SimulationResult } from '@/lib/types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -201,6 +201,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const resultsRef = useRef<HTMLDivElement>(null);
   const hasHydrated = useRef(false);
+  const { run: runSimulation } = useSimulationWorker();
 
   useEffect(() => {
     if (hasHydrated.current) return;
@@ -220,17 +221,15 @@ export default function HomePage() {
 
   const handleSimulate = useCallback(() => {
     setLoading(true);
-    // Use setTimeout to let the spinner render before heavy computation
-    setTimeout(() => {
-      const sim = runMonteCarloSimulation(inputs);
+    runSimulation(inputs).then((sim) => {
       setResult(sim);
       setLoading(false);
       // Scroll results into view after render
       setTimeout(() => {
         resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 50);
-    }, 0);
-  }, [inputs]);
+    });
+  }, [inputs, runSimulation]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -256,7 +255,7 @@ export default function HomePage() {
       {/* ── Hero ────────────────────────────────────────────────────────── */}
       <section className="bg-gradient-to-br from-indigo-50 via-white to-violet-50 border-b border-gray-200">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14 text-center">
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-gray-900 tracking-tight mb-3">
+          <h2 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold text-gray-900 tracking-tight mb-3">
             Should You Rent or Buy in India?
           </h2>
           <p className="text-gray-500 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed">
@@ -264,10 +263,10 @@ export default function HomePage() {
             <strong className="text-gray-700">1,000 simulations</strong> with realistic uncertainty
             to give you a probabilistic recommendation — not just a single number.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 mt-5 text-xs text-gray-400">
-            <span className="rounded-full border border-gray-200 bg-white px-3 py-1">50 neighbourhoods</span>
-            <span className="rounded-full border border-gray-200 bg-white px-3 py-1">5 metro cities</span>
-            <span className="rounded-full border border-gray-200 bg-white px-3 py-1">2024-25 data</span>
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-5 text-[11px] sm:text-xs text-gray-400">
+            <span className="rounded-full border border-gray-200 bg-white px-2.5 py-1">50 neighbourhoods</span>
+            <span className="rounded-full border border-gray-200 bg-white px-2.5 py-1">5 metro cities</span>
+            <span className="rounded-full border border-gray-200 bg-white px-2.5 py-1">2024-25 data</span>
           </div>
         </div>
       </section>
@@ -288,16 +287,18 @@ export default function HomePage() {
             {result ? (
               <div ref={resultsRef} className="flex flex-col gap-5 scroll-mt-20">
                 {/* Share bar */}
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between animate-fade-in-up">
                   <h2 className="text-lg font-bold text-gray-800">Results</h2>
                   <ShareButton inputs={inputs} />
                 </div>
 
                 {/* Breakeven display */}
-                <BreakevenDisplay result={result} horizonYears={inputs.simulationYears} />
+                <div className="animate-fade-in-up animate-delay-100">
+                  <BreakevenDisplay result={result} horizonYears={inputs.simulationYears} />
+                </div>
 
                 {/* Charts */}
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 sm:p-6">
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 sm:p-6 animate-fade-in-up animate-delay-300">
                   <ResultsChart result={result} />
                 </div>
               </div>

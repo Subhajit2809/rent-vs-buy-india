@@ -5,6 +5,7 @@ import './globals.css';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://rentorbuy.in'),
   title: 'Rent vs Buy India — Monte Carlo Calculator',
   description:
     'Should you rent or buy a home in India? Compare both paths across 1,000 Monte Carlo simulations with real neighbourhood data for Bengaluru, Mumbai, Delhi NCR, Chennai & Kolkata.',

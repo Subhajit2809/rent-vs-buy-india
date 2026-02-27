@@ -15,28 +15,8 @@ import {
   Bar,
   Cell,
 } from 'recharts';
+import { formatINR, formatINRAxis } from '@/lib/format';
 import type { SimulationResult } from '@/lib/types';
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Formatters
-// ─────────────────────────────────────────────────────────────────────────────
-
-function formatINRAxis(value: number): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
-  if (abs >= 1e7) return `${sign}${(abs / 1e7).toFixed(1)}Cr`;
-  if (abs >= 1e5) return `${sign}${(abs / 1e5).toFixed(0)}L`;
-  if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(0)}K`;
-  return `${sign}${abs.toFixed(0)}`;
-}
-
-function formatINRTooltip(value: number): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
-  if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)} Cr`;
-  if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(2)} L`;
-  return `${sign}₹${abs.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Chart 1 — Net Worth Comparison (Area + Line)
@@ -57,7 +37,7 @@ function NetWorthTooltip({ active, payload, label }: NetWorthTooltipProps) {
   if (!d) return null;
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl shadow-xl p-3.5 text-xs min-w-[180px]">
+    <div className="bg-white border border-gray-200 rounded-xl shadow-xl p-3.5 text-xs w-[200px] max-w-[calc(100vw-3rem)]">
       <p className="font-semibold text-gray-700 mb-2.5 text-sm">Year {label}</p>
       <div className="flex flex-col gap-2">
         <div className="flex flex-col gap-0.5">
@@ -66,10 +46,10 @@ function NetWorthTooltip({ active, payload, label }: NetWorthTooltipProps) {
               <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block" />
               <span className="text-gray-600">Buy</span>
             </span>
-            <span className="font-semibold text-gray-800">{formatINRTooltip(d.buyMid)}</span>
+            <span className="font-semibold text-gray-800">{formatINR(d.buyMid)}</span>
           </div>
           <span className="text-[10px] text-gray-400 pl-4">
-            P25–P75: {formatINRTooltip(d.buyP25)} – {formatINRTooltip(d.buyP75)}
+            P25–P75: {formatINR(d.buyP25)} – {formatINR(d.buyP75)}
           </span>
         </div>
         <div className="flex flex-col gap-0.5">
@@ -78,10 +58,10 @@ function NetWorthTooltip({ active, payload, label }: NetWorthTooltipProps) {
               <span className="w-2.5 h-2.5 rounded-full bg-violet-500 inline-block" />
               <span className="text-gray-600">Rent</span>
             </span>
-            <span className="font-semibold text-gray-800">{formatINRTooltip(d.rentMid)}</span>
+            <span className="font-semibold text-gray-800">{formatINR(d.rentMid)}</span>
           </div>
           <span className="text-[10px] text-gray-400 pl-4">
-            P25–P75: {formatINRTooltip(d.rentP25)} – {formatINRTooltip(d.rentP75)}
+            P25–P75: {formatINR(d.rentP25)} – {formatINR(d.rentP75)}
           </span>
         </div>
         <div className="border-t border-gray-100 pt-1.5 flex items-center justify-between">
@@ -89,7 +69,7 @@ function NetWorthTooltip({ active, payload, label }: NetWorthTooltipProps) {
           <span
             className={`font-bold ${d.buyMid >= d.rentMid ? 'text-emerald-600' : 'text-rose-600'}`}
           >
-            {d.buyMid >= d.rentMid ? 'Buy' : 'Rent'} +{formatINRTooltip(Math.abs(d.buyMid - d.rentMid))}
+            {d.buyMid >= d.rentMid ? 'Buy' : 'Rent'} +{formatINR(Math.abs(d.buyMid - d.rentMid))}
           </span>
         </div>
       </div>
@@ -142,7 +122,7 @@ function NetWorthChart({ result }: { result: SimulationResult }) {
         )}
       </div>
 
-      <ResponsiveContainer width="100%" height={360}>
+      <ResponsiveContainer width="100%" height={300}>
         <ComposedChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
           <defs>
             <linearGradient id="buyBandGrad" x1="0" y1="0" x2="0" y2="1">
@@ -330,13 +310,13 @@ function HistTooltip({ active, payload }: HistTooltipProps) {
   if (!d) return null;
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl shadow-xl p-3 text-xs min-w-[200px]">
+    <div className="bg-white border border-gray-200 rounded-xl shadow-xl p-3 text-xs w-[200px] max-w-[calc(100vw-3rem)]">
       <p className="font-semibold text-gray-700 mb-1.5">
         {d.isBuyWins ? 'Buying is ahead' : 'Renting is ahead'}
       </p>
       <div className="flex flex-col gap-1 text-gray-500">
         <span>
-          Range: {formatINRTooltip(d.rangeStart)} to {formatINRTooltip(d.rangeEnd)}
+          Range: {formatINR(d.rangeStart)} to {formatINR(d.rangeEnd)}
         </span>
         <span>
           Scenarios: <strong className="text-gray-700">{d.count}</strong> ({d.percent.toFixed(1)}%)
